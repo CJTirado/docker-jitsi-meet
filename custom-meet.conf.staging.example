@@ -484,3 +484,13 @@ location = /gate {
     allow all;
     return 301 $scheme://$host/gate/;
 }
+
+# Compress the web client's static assets. The base image's nginx.conf turns gzip on but leaves
+# gzip_types at nginx's default (text/html only), so meet.conf's /libs, /css and /static
+# location sent app.bundle.min.js (4.3 MB) and the PDF engine's pdfium.wasm (4.6 MB) to every
+# participant uncompressed. Over a slow connection the wasm alone held up a deponent's first
+# PDF for more than 15 s, and once the download dropped. This file is included at server
+# scope, so this applies to every location that doesn't set its own list (the Collabora
+# location above does, and keeps it).
+gzip_types text/css application/javascript application/json image/svg+xml application/wasm;
+gzip_vary on;
