@@ -52,3 +52,35 @@ config.identityService = {
 config.e2ee = {
     externallyManagedKey: true
 };
+
+// Jibri (recording) loads the app from inside the Docker network, straight
+// from the web container, where only port 8443 exists (see
+// jibri-internal-url.yml). The absolute URLs in this config -- the XMPP
+// websocket, exhibit-service, Collabora, identity-service, the transcript
+// websocket -- have no port, so from Jibri's browser they go to 443, which
+// refuses the connection: the websocket fails, the app never joins, and
+// Jibri gives up after 30 s with FailedToJoinCall (no recording made).
+// Only Jibri loads the page on :8443 -- real users come through the host's
+// 443 -> 8443 mapping and see no port -- so add the port to every URL on
+// this host only in that case.
+(function () {
+    if (typeof window === 'undefined' || window.location.port !== '8443') {
+        return;
+    }
+    var host = window.location.hostname.replace(/[.]/g, '\\.');
+    var re = new RegExp('^(https|wss)://' + host + '(?=/|$)');
+    var rewrite = function (obj, depth) {
+        if (!obj || typeof obj !== 'object' || depth > 6) {
+            return;
+        }
+        Object.keys(obj).forEach(function (k) {
+            var v = obj[k];
+            if (typeof v === 'string' && re.test(v)) {
+                obj[k] = v.replace(re, function (m) { return m + ':8443'; });
+            } else if (v && typeof v === 'object') {
+                rewrite(v, depth + 1);
+            }
+        });
+    };
+    rewrite(config, 0);
+})();
